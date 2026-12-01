@@ -5,7 +5,7 @@ import CameraStage from './components/CameraStage';
 import FilterDock from './components/FilterDock';
 import HandCursorsOverlay from './components/HandCursorsOverlay';
 import ShareModal from './components/ShareModal';
-import { FILTERS } from './constants/filters';
+import { FILTERS, FILTER_MAP } from './constants/filters';
 import { useWebcam } from './hooks/useWebcam';
 import { useHandTracking } from './hooks/useHandTracking';
 import { stampPhotoWatermark } from './utils/filterProcessor';
@@ -18,21 +18,21 @@ function clamp(val, min, max) {
   return Math.max(min, Math.min(max, val));
 }
 
-function createLayerForFilter(filterId, index) {
-  // Position each filter window in a distinct, balanced quadrant/region so all 4 look great together
-  const presets = [
-    { x: 0.06, y: 0.08, width: 0.44, height: 0.46, tiltDeg: 0 },
-    { x: 0.50, y: 0.08, width: 0.44, height: 0.46, tiltDeg: 0 },
-    { x: 0.06, y: 0.48, width: 0.44, height: 0.46, tiltDeg: 0 },
-    { x: 0.50, y: 0.48, width: 0.44, height: 0.46, tiltDeg: 0 },
-  ];
-  const preset = presets[index % presets.length];
+function createLayerForFilter(filterId) {
+  const shape = FILTER_MAP[filterId]?.shape || 'rectangle';
+  const shapePresets = {
+    square: { x: 0.30, y: 0.14, width: 0.40, height: 0.71, tiltDeg: 0 },
+    rectangle: { x: 0.20, y: 0.22, width: 0.60, height: 0.56, tiltDeg: 0 },
+    triangle: { x: 0.26, y: 0.14, width: 0.48, height: 0.72, tiltDeg: 0 },
+    circle: { x: 0.30, y: 0.14, width: 0.40, height: 0.71, tiltDeg: 0 },
+  };
   return {
     id: `layer-${layerCounter++}`,
     filterId,
+    shape,
     enabled: true,
     fullFrame: false,
-    region: { ...preset },
+    region: { ...(shapePresets[shape] || shapePresets.rectangle) },
   };
 }
 
@@ -41,6 +41,7 @@ export default function App() {
   const [currentFilterIndex, setCurrentFilterIndex] = useState(0);
   const [layers, setLayers] = useState([]);
   const [selectedLayerId, setSelectedLayerId] = useState(null);
+  const [compareOriginal, setCompareOriginal] = useState(false);
   const [flashActive, setFlashActive] = useState(false);
   const [capturedPhotoUrl, setCapturedPhotoUrl] = useState(null);
   const [captureCountdown, setCaptureCountdown] = useState(null);
@@ -75,13 +76,54 @@ export default function App() {
   }, []);
 
   const handleResetAll = useCallback(() => {
-    const firstLayer = createLayerForFilter(FILTERS[0].id, 0);
-    setLayers([firstLayer]);
-    setSelectedLayerId(firstLayer.id);
+    setLayers([]);
+    setSelectedLayerId(null);
     setCurrentFilterIndex(0);
+    setCompareOriginal(false);
     setCapturedPhotoUrl(null);
     setCaptureCountdown(null);
   }, []);
+
+  const handleSelectFilter = useCallback((filterId) => {
+    setCompareOriginal(false);
+    const idx = FILTERS.findIndex((f) => f.id === filterId);
+    if (idx !== -1) {
+      setCurrentFilterIndex(idx);
+    }
+    setLayers((prev) => {
+      const existing = prev.find((l) => l.filterId === filterId);
+      if (existing) {
+        setSelectedLayerId(existing.id);
+        return prev.map((l) => (l.id === existing.id ? { ...l, enabled: true } : l));
+      }
+      const newLayer = createLayerForFilter(filterId, prev.length);
+      setSelectedLayerId(newLayer.id);
+      return [...prev, newLayer];
+    });
+  }, []);
+
+  const handleToggleFullFrame = useCallback(() => {
+    if (!selectedLayerId) return;
+    setLayers((prev) =>
+      prev.map((l) => (l.id === selectedLayerId ? { ...l, fullFrame: !l.fullFrame } : l))
+    );
+  }, [selectedLayerId]);
+
+  const handleToggleLayerEnabled = useCallback(() => {
+    if (!selectedLayerId) return;
+    setLayers((prev) =>
+      prev.map((l) => (l.id === selectedLayerId ? { ...l, enabled: !l.enabled } : l))
+    );
+  }, [selectedLayerId]);
+
+  const handleRemoveSelected = useCallback(() => {
+    if (!selectedLayerId) return;
+    setLayers((prev) => {
+      const next = prev.filter((l) => l.id !== selectedLayerId);
+      setSelectedLayerId(next.length > 0 ? next[next.length - 1].id : null);
+      return next;
+    });
+  }, [selectedLayerId]);
 
   const transformSelectedLayer = useCallback(
     (dSpan, tiltDeg, centerX, centerY) => {
@@ -224,6 +266,11 @@ export default function App() {
         return;
       }
 
+      if (captureCountdown !== null) {
+        // Freeze all filter window positions/sizes during 3-2-1 pose countdown
+        return;
+      }
+
       for (const evt of events) {
         if (evt.type === 'two_hand_transform') {
           const { cx, cy } = viewportToCanvasCoords(evt.centerX, evt.centerY);
@@ -238,6 +285,7 @@ export default function App() {
     },
     [
       capturedPhotoUrl,
+      captureCountdown,
       handleSaveCapturedPhoto,
       handleResetAll,
       viewportToCanvasCoords,
@@ -298,6 +346,7 @@ export default function App() {
           selectedLayerId={selectedLayerId}
           currentFilterIndex={currentFilterIndex}
           isResizing={twoHandPinching}
+          compareOriginal={compareOriginal}
           flashActive={flashActive}
           captureCountdown={captureCountdown}
         />
@@ -306,6 +355,15 @@ export default function App() {
           layers={layers}
           selectedLayerId={selectedLayerId}
           openHoldProgress={openHoldProgress}
+          compareOriginal={compareOriginal}
+          cameraConnected={cameraStatus === 'connected'}
+          onSelectFilter={handleSelectFilter}
+          onToggleCompare={() => setCompareOriginal((v) => !v)}
+          onToggleFullFrame={handleToggleFullFrame}
+          onToggleLayerEnabled={handleToggleLayerEnabled}
+          onRemoveSelected={handleRemoveSelected}
+          onResetAll={handleResetAll}
+          onCapturePhoto={handleCapturePhoto}
         />
       </main>
 

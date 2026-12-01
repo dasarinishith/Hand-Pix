@@ -5,6 +5,15 @@ export default function FilterDock({
   layers,
   selectedLayerId,
   openHoldProgress,
+  compareOriginal,
+  cameraConnected,
+  onSelectFilter,
+  onToggleCompare,
+  onToggleFullFrame,
+  onToggleLayerEnabled,
+  onRemoveSelected,
+  onResetAll,
+  onCapturePhoto,
 }) {
   const thumbnails = useMemo(() => {
     const map = {};
@@ -17,52 +26,120 @@ export default function FilterDock({
   const selectedLayer = layers.find((l) => l.id === selectedLayerId);
 
   return (
-    <section className="filter-dock" aria-label="Filter sequence dock">
-      {FILTERS.map((filter, idx) => {
-        const activeLayer = layers.find((l) => l.filterId === filter.id);
-        const isSelected = selectedLayer?.filterId === filter.id;
-        const isLocked = Boolean(activeLayer && !isSelected);
-
-        return (
-          <div
-            key={filter.id}
-            className={[
-              'filter-card',
-              activeLayer ? 'has-layer' : '',
-              isSelected ? 'selected' : '',
-              isLocked ? 'locked' : '',
-            ]
-              .filter(Boolean)
-              .join(' ')}
-            style={{
-              '--filter-accent': filter.accent,
-              '--filter-accent-2': filter.secondaryAccent,
-            }}
+    <div className="dock-container">
+      {/* Compact Layer & Comparison Control Bar */}
+      <div className="studio-toolbar" aria-label="Filter layer and comparison controls">
+        <div className="toolbar-group">
+          <button
+            type="button"
+            className={`toolbar-btn ${compareOriginal ? 'active' : ''}`}
+            onClick={onToggleCompare}
+            disabled={layers.length === 0}
           >
-            <div className="filter-thumb-wrap">
-              <img src={thumbnails[filter.id]} alt={`${filter.name} filter preview`} />
-              <span className="filter-badge">
-                {idx + 1}/4 · {filter.badge}
-              </span>
-              {isSelected ? (
-                <span className="filter-active-dot">CURRENT</span>
-              ) : isLocked ? (
-                <span className="filter-locked-dot">LOCKED</span>
-              ) : null}
-            </div>
-            <div className="filter-card-meta">
-              <span className="filter-name">{filter.name}</span>
-              <span className="filter-desc">{filter.description}</span>
-            </div>
-            {isSelected && openHoldProgress > 0 && (
-              <div
-                className="card-hold-bar"
-                style={{ width: `${Math.round(openHoldProgress * 100)}%` }}
-              />
-            )}
-          </div>
-        );
-      })}
-    </section>
+            {compareOriginal ? 'Showing Original' : 'Compare Original'}
+          </button>
+
+          <button
+            type="button"
+            className={`toolbar-btn ${selectedLayer?.fullFrame ? 'active' : ''}`}
+            onClick={onToggleFullFrame}
+            disabled={!selectedLayer}
+          >
+            {selectedLayer?.fullFrame ? 'Windowed' : 'Full Frame'}
+          </button>
+
+          <button
+            type="button"
+            className={`toolbar-btn ${selectedLayer && !selectedLayer.enabled ? 'muted' : ''}`}
+            onClick={onToggleLayerEnabled}
+            disabled={!selectedLayer}
+          >
+            {selectedLayer?.enabled ? 'Layer: ON' : 'Layer: OFF'}
+          </button>
+        </div>
+
+        <div className="toolbar-group">
+          <button
+            type="button"
+            className="toolbar-btn danger"
+            onClick={onRemoveSelected}
+            disabled={!selectedLayer}
+          >
+            Remove
+          </button>
+          <button
+            type="button"
+            className="toolbar-btn"
+            onClick={onResetAll}
+            disabled={layers.length === 0}
+          >
+            Reset
+          </button>
+          <button
+            type="button"
+            className="toolbar-btn primary"
+            onClick={onCapturePhoto}
+            disabled={!cameraConnected}
+          >
+            Capture Photo
+          </button>
+        </div>
+      </div>
+
+      {/* Exactly Four Filter Cards */}
+      <section className="filter-dock" aria-label="Filter selection dock">
+        {FILTERS.map((filter, idx) => {
+          const activeLayer = layers.find((l) => l.filterId === filter.id);
+          const isSelected = selectedLayer?.filterId === filter.id;
+          const isLocked = Boolean(activeLayer && !isSelected);
+
+          return (
+            <button
+              key={filter.id}
+              type="button"
+              onClick={() => onSelectFilter(filter.id)}
+              className={[
+                'filter-card',
+                activeLayer ? 'has-layer' : '',
+                isSelected ? 'selected' : '',
+                isLocked ? 'locked' : '',
+              ]
+                .filter(Boolean)
+                .join(' ')}
+              style={{
+                '--filter-accent': filter.accent,
+                '--filter-accent-2': filter.secondaryAccent,
+              }}
+            >
+              <div className="filter-thumb-wrap">
+                <img src={thumbnails[filter.id]} alt={`${filter.name} filter preview`} />
+                <span className="filter-badge">
+                  {idx + 1}/4 · {filter.badge}
+                </span>
+                {isSelected ? (
+                  <span className="filter-active-dot">
+                    {activeLayer?.enabled ? 'ACTIVE' : 'HIDDEN'}
+                  </span>
+                ) : isLocked ? (
+                  <span className="filter-locked-dot">
+                    {activeLayer?.enabled ? 'LOCKED' : 'HIDDEN'}
+                  </span>
+                ) : null}
+              </div>
+              <div className="filter-card-meta">
+                <span className="filter-name">{filter.name}</span>
+                <span className="filter-desc">{filter.description}</span>
+              </div>
+              {isSelected && openHoldProgress > 0 && (
+                <div
+                  className="card-hold-bar"
+                  style={{ width: `${Math.round(openHoldProgress * 100)}%` }}
+                />
+              )}
+            </button>
+          );
+        })}
+      </section>
+    </div>
   );
 }

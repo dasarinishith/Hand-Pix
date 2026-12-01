@@ -12,11 +12,14 @@ export default function CameraStage({
   selectedLayerId,
   currentFilterIndex,
   isResizing,
+  compareOriginal,
   flashActive,
   captureCountdown,
 }) {
   const layersRef = useRef(layers);
   layersRef.current = layers;
+  const compareRef = useRef(compareOriginal);
+  compareRef.current = compareOriginal;
 
   useEffect(() => {
     if (cameraStatus !== 'connected') return;
@@ -33,8 +36,15 @@ export default function CameraStage({
           canvas.width = vw;
           canvas.height = vh;
         }
-        const ctx = canvas.getContext('2d');
-        renderFilteredFrame(ctx, video, canvas.width, canvas.height, layersRef.current);
+        const ctx = canvas.getContext('2d', { willReadFrequently: true });
+        renderFilteredFrame(
+          ctx,
+          video,
+          canvas.width,
+          canvas.height,
+          layersRef.current,
+          compareRef.current
+        );
       }
 
       rafId = requestAnimationFrame(renderLoop);
@@ -56,11 +66,11 @@ export default function CameraStage({
         <canvas ref={canvasRef} className="live-canvas" />
 
         {/* Selected Filter Window Overlay Frame */}
-        {cameraStatus === 'connected' && selectedLayer && selectedLayer.enabled && (
+        {cameraStatus === 'connected' && !compareOriginal && selectedLayer && selectedLayer.enabled && (
           <div
-            className={`filter-window-frame ${isResizing ? 'resizing' : ''} ${
-              selectedLayer.fullFrame ? 'full-frame' : ''
-            }`}
+            className={`filter-window-frame shape-${selectedLayer.shape || 'rectangle'} ${
+              isResizing ? 'resizing' : ''
+            } ${selectedLayer.fullFrame ? 'full-frame' : ''}`}
             style={{
               '--window-accent': selectedFilterMeta?.accent || '#c084fc',
               ...(selectedLayer.fullFrame
@@ -74,21 +84,37 @@ export default function CameraStage({
                   }),
             }}
           >
+            {selectedLayer.shape === 'triangle' && !selectedLayer.fullFrame && (
+              <svg
+                className="triangle-frame-svg"
+                viewBox="0 0 100 100"
+                preserveAspectRatio="none"
+                aria-hidden="true"
+              >
+                <polygon points="50,1.5 98.5,98.5 1.5,98.5" />
+              </svg>
+            )}
             <div className="window-tag">
               <span>{selectedFilterMeta?.name || selectedLayer.filterId}</span>
               <span className="window-dims">
                 {selectedLayer.fullFrame
                   ? 'FULL'
-                  : `${Math.round(selectedLayer.region.width * 100)}% × ${Math.round(
-                      selectedLayer.region.height * 100
+                  : `${selectedLayer.shape?.toUpperCase()} · ${Math.round(
+                      selectedLayer.region.width * 100
                     )}% · ${Math.round(selectedLayer.region.tiltDeg || 0)}°`}
               </span>
               {isResizing && <span className="resize-pill">RESIZE &amp; TILT</span>}
             </div>
-            <span className="corner corner-tl" />
-            <span className="corner corner-tr" />
-            <span className="corner corner-bl" />
-            <span className="corner corner-br" />
+            {(selectedLayer.shape === 'square' ||
+              selectedLayer.shape === 'rectangle' ||
+              selectedLayer.fullFrame) && (
+              <>
+                <span className="corner corner-tl" />
+                <span className="corner corner-tr" />
+                <span className="corner corner-bl" />
+                <span className="corner corner-br" />
+              </>
+            )}
           </div>
         )}
 

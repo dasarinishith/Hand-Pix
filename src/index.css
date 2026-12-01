@@ -1432,3 +1432,111 @@ button:disabled {
   inset: 0;
   pointer-events: none;
 }
+
+/* ================= COMPACT LAYER & COMPARISON TOOLBAR ================= */
+
+.dock-container {
+  flex-shrink: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.studio-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 6px 10px;
+  border-radius: 14px;
+  background: rgba(16, 16, 28, 0.85);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.toolbar-group {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.toolbar-btn {
+  padding: 6px 12px;
+  border-radius: 9px;
+  font-size: 11.5px;
+  font-weight: 600;
+  background: rgba(255, 255, 255, 0.05);
+  border: 1px solid rgba(255, 255, 255, 0.09);
+  color: #cbd5e1;
+  transition: all 0.15s ease;
+}
+
+.toolbar-btn:hover:not(:disabled) {
+  background: rgba(168, 85, 247, 0.2);
+  border-color: var(--purple-main);
+  color: #ffffff;
+}
+
+.toolbar-btn.active {
+  background: rgba(168, 85, 247, 0.26);
+  border-color: var(--purple-hand);
+  color: #f3e8ff;
+}
+
+.toolbar-btn.muted {
+  color: var(--text-secondary);
+  opacity: 0.72;
+}
+
+.toolbar-btn.danger:hover:not(:disabled) {
+  background: rgba(244, 63, 94, 0.2);
+  border-color: var(--danger);
+  color: #fda4af;
+}
+
+.toolbar-btn.primary {
+  background: linear-gradient(135deg, #9333ea 0%, #6366f1 100%);
+  border-color: transparent;
+  color: #ffffff;
+  box-shadow: 0 0 16px rgba(147, 51, 234, 0.4);
+}
+
+/* ================= GEOMETRIC SHAPE FRAMES (SQUARE / RECT / TRIANGLE / CIRCLE) ================= */
+
+.filter-window-frame.shape-circle:not(.full-frame) {
+  border-radius: 50%;
+}
+
+.filter-window-frame.shape-circle:not(.full-frame) .window-tag {
+  top: 14px;
+  left: 50%;
+  transform: translateX(-50%);
+}
+
+.filter-window-frame.shape-triangle:not(.full-frame) {
+  border: none;
+  box-shadow: none;
+}
+
+.triangle-frame-svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  pointer-events: none;
+}
+
+.triangle-frame-svg polygon {
+  fill: none;
+  stroke: var(--window-accent, #f97316);
+  stroke-width: 1.8;
+  vector-effect: non-scaling-stroke;
+  filter: drop-shadow(0 0 10px var(--window-accent, #f97316));
+}
+
+.filter-window-frame.shape-triangle:not(.full-frame) .window-tag {
+  top: auto;
+  bottom: 12px;
+  left: 50%;
+  transform: translateX(-50%);
+}

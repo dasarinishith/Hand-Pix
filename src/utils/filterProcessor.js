@@ -1,11 +1,11 @@
-// Reusable offscreen canvas for full-resolution, hardware-accelerated region processing
+// Reusable offscreen canvas to avoid per-frame allocations
 let scratchCanvas = null;
 let scratchCtx = null;
 
 function getScratchContext(w, h) {
   if (!scratchCanvas) {
     scratchCanvas = document.createElement('canvas');
-    scratchCtx = scratchCanvas.getContext('2d');
+    scratchCtx = scratchCanvas.getContext('2d', { willReadFrequently: true });
   }
   if (scratchCanvas.width !== w || scratchCanvas.height !== h) {
     scratchCanvas.width = w;
@@ -14,125 +14,251 @@ function getScratchContext(w, h) {
   return scratchCtx;
 }
 
-/**
- * 1. NEON: Crisp HD image with vibrant purple & electric blue cyber glow
- * Keeps face sharp and recognizable while adding neon color grading.
- */
-function applyNeon(sCtx, w, h) {
-  sCtx.save();
-  sCtx.filter = 'contrast(1.18) saturate(1.42) brightness(1.04)';
-  sCtx.drawImage(sCtx.canvas, 0, 0);
-  sCtx.filter = 'none';
-
-  const grad = sCtx.createLinearGradient(0, 0, w, h);
-  grad.addColorStop(0, 'rgba(168, 85, 247, 0.36)');
-  grad.addColorStop(0.5, 'rgba(124, 58, 237, 0.24)');
-  grad.addColorStop(1, 'rgba(14, 165, 233, 0.36)');
-
-  sCtx.globalCompositeOperation = 'soft-light';
-  sCtx.fillStyle = grad;
-  sCtx.fillRect(0, 0, w, h);
-
-  // Subtle neon edge glow leaving center face crystal clear
-  sCtx.globalCompositeOperation = 'screen';
-  const rim = sCtx.createRadialGradient(w * 0.5, h * 0.5, w * 0.22, w * 0.5, h * 0.5, w * 0.72);
-  rim.addColorStop(0, 'rgba(56, 189, 248, 0)');
-  rim.addColorStop(1, 'rgba(192, 132, 252, 0.28)');
-  sCtx.fillStyle = rim;
-  sCtx.fillRect(0, 0, w, h);
-  sCtx.restore();
+function clampByte(v) {
+  return v < 0 ? 0 : v > 255 ? 255 : v | 0;
 }
 
 /**
- * 2. GOLDEN: Flattering Golden-Hour sunset portrait glow
- * Enhances natural skin tones with warm amber-peach sunlight.
+ * 1. NEON – Full-Window Cyberpunk Purple & Electric Blue (no skin protection)
  */
-function applyGolden(sCtx, w, h) {
-  sCtx.save();
-  sCtx.filter = 'contrast(1.1) saturate(1.25) brightness(1.06)';
-  sCtx.drawImage(sCtx.canvas, 0, 0);
-  sCtx.filter = 'none';
+export function processNeonPixels(data, w, h) {
+  for (let y = 0; y < h; y++) {
+    const ny = y / h;
+    for (let x = 0; x < w; x++) {
+      const nx = x / w;
+      const idx = (y * w + x) * 4;
+      const r0 = data[idx];
+      const g0 = data[idx + 1];
+      const b0 = data[idx + 2];
 
-  const warm = sCtx.createLinearGradient(0, 0, w, h);
-  warm.addColorStop(0, 'rgba(251, 191, 36, 0.34)');
-  warm.addColorStop(0.6, 'rgba(249, 115, 22, 0.2)');
-  warm.addColorStop(1, 'rgba(244, 114, 182, 0.22)');
-  sCtx.globalCompositeOperation = 'soft-light';
-  sCtx.fillStyle = warm;
-  sCtx.fillRect(0, 0, w, h);
+      const lum = (0.299 * r0 + 0.587 * g0 + 0.114 * b0) / 255;
+      // High-contrast cyber curve
+      const s = lum < 0.5 ? 2 * lum * lum : 1 - Math.pow(-2 * lum + 2, 2) / 2;
 
-  // Soft corner sunlight bloom
-  sCtx.globalCompositeOperation = 'screen';
-  const sun = sCtx.createRadialGradient(w * 0.14, h * 0.14, 4, w * 0.14, h * 0.14, w * 0.6);
-  sun.addColorStop(0, 'rgba(253, 224, 71, 0.26)');
-  sun.addColorStop(1, 'rgba(251, 146, 60, 0)');
-  sCtx.fillStyle = sun;
-  sCtx.fillRect(0, 0, w, h);
-  sCtx.restore();
+      // Blend from electric purple (top-left) to electric cyan-blue (bottom-right)
+      const mix = (nx + ny) * 0.5;
+      const tintR = 192 * (1 - mix) + 34 * mix;
+      const tintG = 48 * (1 - mix) + 211 * mix;
+      const tintB = 252;
+
+      const r = r0 * 0.45 + s * tintR * 0.65;
+      const g = g0 * 0.35 + s * tintG * 0.65;
+      const b = b0 * 0.50 + s * tintB * 0.72 + 18;
+
+      data[idx] = clampByte(r);
+      data[idx + 1] = clampByte(g);
+      data[idx + 2] = clampByte(b);
+    }
+  }
 }
 
 /**
- * 3. NOIR: Razor-sharp Studio Black & White with gentle portrait vignette
+ * 2. ANIME – Cel-Shaded Cartoon & Bold Ink Outlines (no skin protection)
  */
-function applyNoir(sCtx, w, h) {
-  sCtx.save();
-  sCtx.filter = 'grayscale(1) contrast(1.28) brightness(1.04)';
-  sCtx.drawImage(sCtx.canvas, 0, 0);
-  sCtx.filter = 'none';
+export function processAnimePixels(data, w, h) {
+  const copy = new Uint8ClampedArray(data);
+  const stride = w * 4;
 
-  sCtx.globalCompositeOperation = 'multiply';
-  const vig = sCtx.createRadialGradient(w * 0.5, h * 0.5, w * 0.28, w * 0.5, h * 0.5, w * 0.78);
-  vig.addColorStop(0, 'rgba(255, 255, 255, 1)');
-  vig.addColorStop(1, 'rgba(130, 135, 148, 0.85)');
-  sCtx.fillStyle = vig;
-  sCtx.fillRect(0, 0, w, h);
-  sCtx.restore();
+  const smoothLum = new Float32Array(w * h);
+  for (let y = 1; y < h - 1; y++) {
+    for (let x = 1; x < w - 1; x++) {
+      const idx = y * stride + x * 4;
+      let sum = 0;
+      for (let dy = -1; dy <= 1; dy++) {
+        for (let dx = -1; dx <= 1; dx++) {
+          const sIdx = idx + dy * stride + dx * 4;
+          sum += 0.299 * copy[sIdx] + 0.587 * copy[sIdx + 1] + 0.114 * copy[sIdx + 2];
+        }
+      }
+      smoothLum[y * w + x] = sum / 9;
+    }
+  }
+
+  for (let y = 1; y < h - 1; y++) {
+    for (let x = 1; x < w - 1; x++) {
+      const p = y * w + x;
+      const idx = p * 4;
+
+      let sr = 0;
+      let sg = 0;
+      let sb = 0;
+      for (let dy = -1; dy <= 1; dy++) {
+        for (let dx = -1; dx <= 1; dx++) {
+          const sIdx = idx + dy * stride + dx * 4;
+          sr += copy[sIdx];
+          sg += copy[sIdx + 1];
+          sb += copy[sIdx + 2];
+        }
+      }
+      sr /= 9;
+      sg /= 9;
+      sb /= 9;
+
+      const gx =
+        -smoothLum[p - w - 1] +
+        smoothLum[p - w + 1] -
+        2 * smoothLum[p - 1] +
+        2 * smoothLum[p + 1] -
+        smoothLum[p + w - 1] +
+        smoothLum[p + w + 1];
+      const gy =
+        -smoothLum[p - w - 1] -
+        2 * smoothLum[p - w] -
+        smoothLum[p - w + 1] +
+        smoothLum[p + w - 1] +
+        2 * smoothLum[p + w] +
+        smoothLum[p + w + 1];
+      const edgeMag = Math.hypot(gx, gy);
+
+      const step = 255 / 7;
+      const qr = Math.round(sr / step) * step;
+      const qg = Math.round(sg / step) * step;
+      const qb = Math.round(sb / step) * step;
+
+      let r = sr * 0.42 + qr * 0.58;
+      let g = sg * 0.42 + qg * 0.58;
+      let b = sb * 0.42 + qb * 0.58;
+
+      const avg = (r + g + b) / 3;
+      r = avg + (r - avg) * 1.58;
+      g = avg + (g - avg) * 1.58;
+      b = avg + (b - avg) * 1.58;
+
+      if (edgeMag > 74) {
+        const ink = Math.min(0.92, (edgeMag - 74) / 88);
+        r = r * (1 - ink) + 16 * ink;
+        g = g * (1 - ink) + 12 * ink;
+        b = b * (1 - ink) + 26 * ink;
+      }
+
+      data[idx] = clampByte(r);
+      data[idx + 1] = clampByte(g);
+      data[idx + 2] = clampByte(b);
+    }
+  }
 }
 
 /**
- * 4. PRISM: Crisp Cool Cinematic Teal & Lavender light-leak
+ * 3. THERMAL – Infrared Heat-Vision Spectrum (no skin protection)
  */
-function applyPrism(sCtx, w, h) {
-  sCtx.save();
-  sCtx.filter = 'contrast(1.14) saturate(1.3) brightness(1.04)';
-  sCtx.drawImage(sCtx.canvas, 0, 0);
-  sCtx.filter = 'none';
+export function processThermalPixels(data) {
+  for (let i = 0; i < data.length; i += 4) {
+    const lum = (0.299 * data[i] + 0.587 * data[i + 1] + 0.114 * data[i + 2]) / 255;
+    const t = Math.max(0, Math.min(1, (lum - 0.1) / 0.8));
 
-  const cine = sCtx.createLinearGradient(0, 0, w, h);
-  cine.addColorStop(0, 'rgba(34, 211, 238, 0.3)');
-  cine.addColorStop(0.5, 'rgba(99, 102, 241, 0.18)');
-  cine.addColorStop(1, 'rgba(192, 132, 252, 0.32)');
-  sCtx.globalCompositeOperation = 'soft-light';
-  sCtx.fillStyle = cine;
-  sCtx.fillRect(0, 0, w, h);
+    let r, g, b;
+    if (t < 0.25) {
+      const k = t / 0.25;
+      r = 18 + k * 96;
+      g = 10 + k * 12;
+      b = 96 + k * 114;
+    } else if (t < 0.55) {
+      const k = (t - 0.25) / 0.3;
+      r = 114 + k * 124;
+      g = 22 + k * 28;
+      b = 210 - k * 115;
+    } else if (t < 0.82) {
+      const k = (t - 0.55) / 0.27;
+      r = 238 + k * 17;
+      g = 50 + k * 145;
+      b = 95 - k * 78;
+    } else {
+      const k = (t - 0.82) / 0.18;
+      r = 255;
+      g = 195 + k * 60;
+      b = 17 + k * 195;
+    }
 
-  // Subtle pastel prism flare on outer corners
-  sCtx.globalCompositeOperation = 'screen';
-  const flare = sCtx.createRadialGradient(w * 0.86, h * 0.18, 4, w * 0.86, h * 0.18, w * 0.55);
-  flare.addColorStop(0, 'rgba(103, 232, 249, 0.22)');
-  flare.addColorStop(1, 'rgba(192, 132, 252, 0)');
-  sCtx.fillStyle = flare;
-  sCtx.fillRect(0, 0, w, h);
-  sCtx.restore();
+    data[i] = clampByte(r);
+    data[i + 1] = clampByte(g);
+    data[i + 2] = clampByte(b);
+  }
 }
 
 /**
- * Renders the mirrored live video frame at full native resolution
- * and applies all enabled filter layers in stack order.
+ * 4. NOIR – High-Contrast Studio Monochrome (no skin protection)
  */
-export function renderFilteredFrame(ctx, video, width, height, layers) {
+export function processNoirPixels(data, w, h) {
+  const cx = w * 0.5;
+  const cy = h * 0.5;
+  const maxDistSq = cx * cx + cy * cy || 1;
+
+  for (let y = 0; y < h; y++) {
+    const dy = y - cy;
+    for (let x = 0; x < w; x++) {
+      const idx = (y * w + x) * 4;
+      const lum = (0.299 * data[idx] + 0.587 * data[idx + 1] + 0.114 * data[idx + 2]) / 255;
+      const s = lum < 0.5 ? 2 * lum * lum : 1 - Math.pow(-2 * lum + 2, 2) / 2;
+      const toned = 10 + (lum * 0.35 + s * 0.65) * 240;
+
+      const dx = x - cx;
+      const vig = 1 - ((dx * dx + dy * dy) / maxDistSq) * 0.24;
+      const val = clampByte(toned * vig);
+
+      data[idx] = val;
+      data[idx + 1] = val;
+      data[idx + 2] = val;
+    }
+  }
+}
+
+export function applyFilterToImageData(filterId, imgData) {
+  const { data, width, height } = imgData;
+  switch (filterId) {
+    case 'neon':
+      processNeonPixels(data, width, height);
+      break;
+    case 'anime':
+      processAnimePixels(data, width, height);
+      break;
+    case 'thermal':
+      processThermalPixels(data);
+      break;
+    case 'noir':
+      processNoirPixels(data, width, height);
+      break;
+    default:
+      break;
+  }
+}
+
+function traceShapePath(ctx, shape, w, h, fullFrame) {
+  ctx.beginPath();
+  if (fullFrame) {
+    ctx.rect(-w / 2, -h / 2, w, h);
+    return;
+  }
+
+  if (shape === 'circle') {
+    const r = Math.min(w, h) / 2;
+    ctx.arc(0, 0, r, 0, Math.PI * 2);
+  } else if (shape === 'triangle') {
+    ctx.moveTo(0, -h / 2);
+    ctx.lineTo(w / 2, h / 2);
+    ctx.lineTo(-w / 2, h / 2);
+    ctx.closePath();
+  } else if (ctx.roundRect) {
+    ctx.roundRect(-w / 2, -h / 2, w, h, 16);
+  } else {
+    ctx.rect(-w / 2, -h / 2, w, h);
+  }
+}
+
+/**
+ * Renders the mirrored live video frame and applies all enabled filter layers
+ * in stack order (bottom to top) clipped to each layer's geometric shape.
+ */
+export function renderFilteredFrame(ctx, video, width, height, layers, bypassFilters = false) {
   if (!video || video.readyState < 2) return;
 
-  // 1. Draw mirrored live webcam feed
   ctx.save();
   ctx.translate(width, 0);
   ctx.scale(-1, 1);
   ctx.drawImage(video, 0, 0, width, height);
   ctx.restore();
 
-  if (!layers || layers.length === 0) return;
+  if (bypassFilters || !layers || layers.length === 0) return;
 
-  // 2. Apply each enabled layer at full native resolution (zero downscaling)
   for (const layer of layers) {
     if (!layer.enabled) continue;
 
@@ -153,55 +279,43 @@ export function renderFilteredFrame(ctx, video, width, height, layers) {
 
     const cos = Math.abs(Math.cos(tiltRad));
     const sin = Math.abs(Math.sin(tiltRad));
-    const boundW = Math.min(width, Math.ceil(clampedW * cos + clampedH * sin));
-    const boundH = Math.min(height, Math.ceil(clampedW * sin + clampedH * cos));
-    const boundX = Math.max(0, Math.min(width - boundW, Math.round(cx - boundW / 2)));
-    const boundY = Math.max(0, Math.min(height - boundH, Math.round(cy - boundH / 2)));
+    const rawBoundW = Math.ceil(clampedW * cos + clampedH * sin);
+    const rawBoundH = Math.ceil(clampedW * sin + clampedH * cos);
 
-    const sCtx = getScratchContext(boundW, boundH);
-    sCtx.drawImage(ctx.canvas, boundX, boundY, boundW, boundH, 0, 0, boundW, boundH);
+    const boundX = Math.max(0, Math.round(cx - rawBoundW / 2));
+    const boundY = Math.max(0, Math.round(cy - rawBoundH / 2));
+    const boundW = Math.min(width - boundX, rawBoundW);
+    const boundH = Math.min(height - boundY, rawBoundH);
+    if (boundW < 4 || boundH < 4) continue;
 
-    switch (layer.filterId) {
-      case 'neon':
-        applyNeon(sCtx, boundW, boundH);
-        break;
-      case 'golden':
-        applyGolden(sCtx, boundW, boundH);
-        break;
-      case 'noir':
-        applyNoir(sCtx, boundW, boundH);
-        break;
-      case 'prism':
-        applyPrism(sCtx, boundW, boundH);
-        break;
-      default:
-        break;
-    }
+    const maxProcessW = 720;
+    const scale = boundW > maxProcessW ? maxProcessW / boundW : 1;
+    const pw = Math.max(4, Math.round(boundW * scale));
+    const ph = Math.max(4, Math.round(boundH * scale));
+
+    const sCtx = getScratchContext(pw, ph);
+    sCtx.drawImage(ctx.canvas, boundX, boundY, boundW, boundH, 0, 0, pw, ph);
+
+    const imgData = sCtx.getImageData(0, 0, pw, ph);
+    applyFilterToImageData(layer.filterId, imgData);
+    sCtx.putImageData(imgData, 0, 0);
 
     ctx.save();
     ctx.translate(cx, cy);
     if (tiltRad !== 0) {
       ctx.rotate(tiltRad);
     }
-    ctx.beginPath();
-    if (ctx.roundRect) {
-      ctx.roundRect(-clampedW / 2, -clampedH / 2, clampedW, clampedH, layer.fullFrame ? 0 : 16);
-    } else {
-      ctx.rect(-clampedW / 2, -clampedH / 2, clampedW, clampedH);
-    }
+    traceShapePath(ctx, layer.shape || 'rectangle', clampedW, clampedH, layer.fullFrame);
     ctx.clip();
     if (tiltRad !== 0) {
       ctx.rotate(-tiltRad);
     }
     ctx.translate(-cx, -cy);
-    ctx.drawImage(scratchCanvas, 0, 0, boundW, boundH, boundX, boundY, boundW, boundH);
+    ctx.drawImage(scratchCanvas, 0, 0, pw, ph, boundX, boundY, boundW, boundH);
     ctx.restore();
   }
 }
 
-/**
- * Stamps a clean, subtle HANDPIX exhibition badge onto the captured photo canvas.
- */
 export function stampPhotoWatermark(ctx, width, height) {
   const pad = Math.round(width * 0.022);
   const badgeW = 196;
