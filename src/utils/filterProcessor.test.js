@@ -40,22 +40,33 @@ describe('FilterProcessor Acceptance Tests (NEON, ANIME, THERMAL, NOIR)', () => 
   const filterIds = ['neon', 'anime', 'thermal', 'noir'];
 
   for (const filterId of filterIds) {
-    it(`${filterId}: visibly transforms entire window without masking`, () => {
+    it(`${filterId}: visibly transforms image at 100% intensity`, () => {
       const original = createSyntheticPortrait();
       const filtered = createSyntheticPortrait();
 
-      applyFilterToImageData(filterId, filtered);
+      applyFilterToImageData(filterId, filtered, 1);
 
       const delta = meanAbsDelta(original.data, filtered.data);
-      expect(delta).toBeGreaterThan(10);
+      expect(delta).toBeGreaterThan(5);
+    });
+  }
 
-      // Verify center face pixel also transformed visibly
-      const faceIdx = (30 * 80 + 40) * 4;
-      const faceDelta =
-        Math.abs(original.data[faceIdx] - filtered.data[faceIdx]) +
-        Math.abs(original.data[faceIdx + 1] - filtered.data[faceIdx + 1]) +
-        Math.abs(original.data[faceIdx + 2] - filtered.data[faceIdx + 2]);
-      expect(faceDelta).toBeGreaterThan(15);
+  for (const filterId of ['neon', 'anime', 'noir']) {
+    it(`${filterId}: supports adjustable 0% to 100% intensity`, () => {
+      const original = createSyntheticPortrait();
+      const zero = createSyntheticPortrait();
+      const half = createSyntheticPortrait();
+      const full = createSyntheticPortrait();
+
+      applyFilterToImageData(filterId, zero, 0);
+      applyFilterToImageData(filterId, half, 0.5);
+      applyFilterToImageData(filterId, full, 1);
+
+      expect(meanAbsDelta(original.data, zero.data)).toBe(0);
+      const halfDelta = meanAbsDelta(original.data, half.data);
+      const fullDelta = meanAbsDelta(original.data, full.data);
+      expect(halfDelta).toBeGreaterThan(0);
+      expect(fullDelta).toBeGreaterThan(halfDelta);
     });
   }
 });

@@ -11,6 +11,7 @@ export default function FilterDock({
   onToggleCompare,
   onToggleFullFrame,
   onToggleLayerEnabled,
+  onChangeIntensity,
   onRemoveSelected,
   onResetAll,
   onCapturePhoto,
@@ -56,6 +57,19 @@ export default function FilterDock({
           >
             {selectedLayer?.enabled ? 'Layer: ON' : 'Layer: OFF'}
           </button>
+
+          {selectedLayer && (
+            <label className="intensity-control" title="Adjust filter intensity (0% to 100%)">
+              <span>Intensity {Math.round((selectedLayer.intensity ?? 1) * 100)}%</span>
+              <input
+                type="range"
+                min="0"
+                max="100"
+                value={Math.round((selectedLayer.intensity ?? 1) * 100)}
+                onChange={(e) => onChangeIntensity?.(Number(e.target.value) / 100)}
+              />
+            </label>
+          )}
         </div>
 
         <div className="toolbar-group">

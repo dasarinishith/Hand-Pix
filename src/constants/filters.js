@@ -1,8 +1,10 @@
+import { applyFilterToImageData } from '../utils/filterProcessor';
+
 export const FILTERS = [
   {
     id: 'neon',
     name: 'Neon',
-    description: 'Cyberpunk purple & electric blue',
+    description: 'Cyberpunk purple, blue & cyan portrait',
     accent: '#a855f7',
     secondaryAccent: '#38bdf8',
     badge: 'SQUARE',
@@ -11,7 +13,7 @@ export const FILTERS = [
   {
     id: 'anime',
     name: 'Anime',
-    description: 'Cel-shaded cartoon & bold ink',
+    description: 'Clean illustrated anime portrait',
     accent: '#ec4899',
     secondaryAccent: '#f472b6',
     badge: 'RECT',
@@ -29,7 +31,7 @@ export const FILTERS = [
   {
     id: 'noir',
     name: 'Noir',
-    description: 'High-contrast studio monochrome',
+    description: 'Cinematic film-noir monochrome',
     accent: '#e2e8f0',
     secondaryAccent: '#94a3b8',
     badge: 'CIRCLE',
@@ -40,94 +42,113 @@ export const FILTERS = [
 export const FILTER_MAP = Object.fromEntries(FILTERS.map((f) => [f.id, f]));
 
 /**
- * Generates an attractive procedural Canvas preview thumbnail (data URL)
- * for each of the four filters.
+ * Draws a consistent studio sample portrait onto a 240x140 canvas
+ * so every filter thumbnail accurately demonstrates the real pixel processor.
+ */
+function drawSamplePortraitScene(ctx, w, h) {
+  // Studio backdrop with warm/cool lighting gradient
+  const bg = ctx.createLinearGradient(0, 0, w, h);
+  bg.addColorStop(0, '#1e293b');
+  bg.addColorStop(0.55, '#334155');
+  bg.addColorStop(1, '#0f172a');
+  ctx.fillStyle = bg;
+  ctx.fillRect(0, 0, w, h);
+
+  // Soft studio key light behind subject
+  const keyLight = ctx.createRadialGradient(w * 0.65, h * 0.35, 8, w * 0.65, h * 0.35, w * 0.6);
+  keyLight.addColorStop(0, 'rgba(251, 191, 36, 0.35)');
+  keyLight.addColorStop(1, 'rgba(15, 23, 42, 0)');
+  ctx.fillStyle = keyLight;
+  ctx.fillRect(0, 0, w, h);
+
+  // Shoulders / jacket
+  ctx.fillStyle = '#1e3a5f';
+  ctx.beginPath();
+  ctx.moveTo(52, h);
+  ctx.quadraticCurveTo(60, 92, 120, 92);
+  ctx.quadraticCurveTo(180, 92, 188, h);
+  ctx.closePath();
+  ctx.fill();
+
+  // Shirt collar highlight
+  ctx.fillStyle = '#e2e8f0';
+  ctx.beginPath();
+  ctx.moveTo(100, 96);
+  ctx.lineTo(120, 122);
+  ctx.lineTo(140, 96);
+  ctx.closePath();
+  ctx.fill();
+
+  // Neck
+  ctx.fillStyle = '#d99b78';
+  ctx.fillRect(108, 76, 24, 24);
+
+  // Hair back
+  ctx.fillStyle = '#1c1917';
+  ctx.beginPath();
+  ctx.arc(120, 50, 31, Math.PI * 0.9, Math.PI * 2.1);
+  ctx.fill();
+
+  // Face (natural warm skin gradient)
+  const skinGrad = ctx.createRadialGradient(114, 52, 6, 120, 58, 32);
+  skinGrad.addColorStop(0, '#f3c2a2');
+  skinGrad.addColorStop(0.7, '#dfa07c');
+  skinGrad.addColorStop(1, '#b87654');
+  ctx.fillStyle = skinGrad;
+  ctx.beginPath();
+  ctx.ellipse(120, 58, 25, 31, 0, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Hair bangs
+  ctx.fillStyle = '#1c1917';
+  ctx.beginPath();
+  ctx.moveTo(95, 50);
+  ctx.quadraticCurveTo(108, 24, 144, 42);
+  ctx.quadraticCurveTo(124, 38, 95, 50);
+  ctx.fill();
+
+  // Eyes & brows
+  ctx.fillStyle = '#1e293b';
+  ctx.beginPath();
+  ctx.arc(110, 55, 2.6, 0, Math.PI * 2);
+  ctx.arc(130, 55, 2.6, 0, Math.PI * 2);
+  ctx.fill();
+
+  ctx.strokeStyle = '#1c1917';
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.moveTo(104, 49);
+  ctx.quadraticCurveTo(110, 46, 115, 49);
+  ctx.moveTo(125, 49);
+  ctx.quadraticCurveTo(130, 46, 136, 49);
+  ctx.stroke();
+
+  // Subtle smile
+  ctx.strokeStyle = '#9a4f3b';
+  ctx.lineWidth = 1.8;
+  ctx.beginPath();
+  ctx.moveTo(113, 72);
+  ctx.quadraticCurveTo(120, 77, 127, 72);
+  ctx.stroke();
+}
+
+/**
+ * Generates a real preview thumbnail by running the actual filter processor
+ * on the shared sample portrait.
  */
 export function createFilterThumbnail(filterId) {
+  const w = 240;
+  const h = 140;
   const canvas = document.createElement('canvas');
-  canvas.width = 240;
-  canvas.height = 140;
-  const ctx = canvas.getContext('2d');
+  canvas.width = w;
+  canvas.height = h;
+  const ctx = canvas.getContext('2d', { willReadFrequently: true });
 
-  const sky = ctx.createLinearGradient(0, 0, 240, 140);
-  if (filterId === 'neon') {
-    sky.addColorStop(0, '#1e0b36');
-    sky.addColorStop(0.55, '#6d28d9');
-    sky.addColorStop(1, '#0284c7');
-  } else if (filterId === 'anime') {
-    sky.addColorStop(0, '#831843');
-    sky.addColorStop(0.55, '#db2777');
-    sky.addColorStop(1, '#38bdf8');
-  } else if (filterId === 'thermal') {
-    sky.addColorStop(0, '#1e1b4b');
-    sky.addColorStop(0.5, '#be185d');
-    sky.addColorStop(1, '#f97316');
-  } else {
-    // noir
-    sky.addColorStop(0, '#020617');
-    sky.addColorStop(0.55, '#475569');
-    sky.addColorStop(1, '#cbd5e1');
-  }
+  drawSamplePortraitScene(ctx, w, h);
 
-  ctx.fillStyle = sky;
-  ctx.fillRect(0, 0, 240, 140);
-
-  // Shape emblem in thumbnail corner
-  ctx.save();
-  ctx.strokeStyle = 'rgba(255,255,255,0.85)';
-  ctx.lineWidth = 2.5;
-  if (filterId === 'neon') {
-    ctx.strokeRect(168, 22, 34, 34);
-  } else if (filterId === 'anime') {
-    ctx.strokeRect(156, 26, 48, 28);
-  } else if (filterId === 'thermal') {
-    ctx.beginPath();
-    ctx.moveTo(185, 20);
-    ctx.lineTo(205, 56);
-    ctx.lineTo(165, 56);
-    ctx.closePath();
-    ctx.stroke();
-  } else {
-    ctx.beginPath();
-    ctx.arc(185, 39, 18, 0, Math.PI * 2);
-    ctx.stroke();
-  }
-  ctx.restore();
-
-  // Horizon wave
-  ctx.beginPath();
-  ctx.moveTo(0, 110);
-  ctx.lineTo(55, 68);
-  ctx.lineTo(110, 96);
-  ctx.lineTo(165, 58);
-  ctx.lineTo(240, 102);
-  ctx.lineTo(240, 140);
-  ctx.lineTo(0, 140);
-  ctx.closePath();
-  ctx.fillStyle =
-    filterId === 'neon'
-      ? '#140826'
-      : filterId === 'anime'
-        ? '#500724'
-        : filterId === 'thermal'
-          ? '#7c2d12'
-          : '#0f172a';
-  ctx.fill();
-
-  // Portrait silhouette
-  ctx.save();
-  ctx.beginPath();
-  ctx.arc(82, 74, 17, 0, Math.PI * 2);
-  ctx.moveTo(50, 140);
-  ctx.quadraticCurveTo(52, 98, 82, 98);
-  ctx.quadraticCurveTo(112, 98, 114, 140);
-  ctx.closePath();
-  ctx.fillStyle = filterId === 'thermal' ? '#facc15' : '#09090b';
-  ctx.fill();
-  ctx.strokeStyle = '#ffffff';
-  ctx.lineWidth = 2;
-  ctx.stroke();
-  ctx.restore();
+  const imgData = ctx.getImageData(0, 0, w, h);
+  applyFilterToImageData(filterId, imgData, 1);
+  ctx.putImageData(imgData, 0, 0);
 
   return canvas.toDataURL('image/png');
 }

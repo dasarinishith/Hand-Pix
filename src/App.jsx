@@ -32,6 +32,7 @@ function createLayerForFilter(filterId) {
     shape,
     enabled: true,
     fullFrame: false,
+    intensity: 1,
     region: { ...(shapePresets[shape] || shapePresets.rectangle) },
   };
 }
@@ -115,6 +116,17 @@ export default function App() {
       prev.map((l) => (l.id === selectedLayerId ? { ...l, enabled: !l.enabled } : l))
     );
   }, [selectedLayerId]);
+
+  const handleChangeIntensity = useCallback(
+    (nextIntensity) => {
+      if (!selectedLayerId) return;
+      const clamped = clamp(nextIntensity, 0, 1);
+      setLayers((prev) =>
+        prev.map((l) => (l.id === selectedLayerId ? { ...l, intensity: clamped } : l))
+      );
+    },
+    [selectedLayerId]
+  );
 
   const handleRemoveSelected = useCallback(() => {
     if (!selectedLayerId) return;
@@ -361,6 +373,7 @@ export default function App() {
           onToggleCompare={() => setCompareOriginal((v) => !v)}
           onToggleFullFrame={handleToggleFullFrame}
           onToggleLayerEnabled={handleToggleLayerEnabled}
+          onChangeIntensity={handleChangeIntensity}
           onRemoveSelected={handleRemoveSelected}
           onResetAll={handleResetAll}
           onCapturePhoto={handleCapturePhoto}
