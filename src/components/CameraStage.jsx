@@ -1,5 +1,5 @@
 import React, { useEffect, useRef } from 'react';
-import { FILTER_MAP } from '../constants/filters';
+import { FILTERS, FILTER_MAP } from '../constants/filters';
 import { renderFilteredFrame } from '../utils/filterProcessor';
 
 export default function CameraStage({
@@ -10,9 +10,9 @@ export default function CameraStage({
   onRetryCamera,
   layers,
   selectedLayerId,
+  currentFilterIndex,
   isResizing,
   flashActive,
-  guideMessage,
   captureCountdown,
 }) {
   const layersRef = useRef(layers);
@@ -33,7 +33,7 @@ export default function CameraStage({
           canvas.width = vw;
           canvas.height = vh;
         }
-        const ctx = canvas.getContext('2d', { willReadFrequently: true });
+        const ctx = canvas.getContext('2d');
         renderFilteredFrame(ctx, video, canvas.width, canvas.height, layersRef.current);
       }
 
@@ -45,6 +45,7 @@ export default function CameraStage({
   }, [cameraStatus, videoRef, canvasRef]);
 
   const selectedLayer = layers.find((l) => l.id === selectedLayerId);
+  const selectedFilterMeta = selectedLayer ? FILTER_MAP[selectedLayer.filterId] : null;
 
   return (
     <section className="camera-stage" aria-label="Live camera preview">
@@ -60,8 +61,9 @@ export default function CameraStage({
             className={`filter-window-frame ${isResizing ? 'resizing' : ''} ${
               selectedLayer.fullFrame ? 'full-frame' : ''
             }`}
-            style={
-              selectedLayer.fullFrame
+            style={{
+              '--window-accent': selectedFilterMeta?.accent || '#c084fc',
+              ...(selectedLayer.fullFrame
                 ? { left: '0%', top: '0%', width: '100%', height: '100%' }
                 : {
                     left: `${selectedLayer.region.x * 100}%`,
@@ -69,11 +71,11 @@ export default function CameraStage({
                     width: `${selectedLayer.region.width * 100}%`,
                     height: `${selectedLayer.region.height * 100}%`,
                     transform: `rotate(${(selectedLayer.region.tiltDeg || 0).toFixed(1)}deg)`,
-                  }
-            }
+                  }),
+            }}
           >
             <div className="window-tag">
-              <span>{FILTER_MAP[selectedLayer.filterId]?.name || selectedLayer.filterId}</span>
+              <span>{selectedFilterMeta?.name || selectedLayer.filterId}</span>
               <span className="window-dims">
                 {selectedLayer.fullFrame
                   ? 'FULL'
@@ -90,9 +92,31 @@ export default function CameraStage({
           </div>
         )}
 
-        {/* Guided Exhibition Step Banner */}
-        {cameraStatus === 'connected' && guideMessage && (
-          <div className="stage-guide-banner">{guideMessage}</div>
+        {/* Compact 4-Step Visual HUD Stepper */}
+        {cameraStatus === 'connected' && (
+          <div className="stage-hud-stepper">
+            <div className="stepper-pills">
+              {FILTERS.map((f, idx) => {
+                const isDone = idx < currentFilterIndex || captureCountdown !== null;
+                const isCurrent = idx === currentFilterIndex && captureCountdown === null;
+                return (
+                  <div
+                    key={f.id}
+                    className={`step-pill ${isCurrent ? 'current' : ''} ${isDone ? 'done' : ''}`}
+                    style={{ '--step-accent': f.accent }}
+                  >
+                    <span className="step-num">{isDone ? '✓' : idx + 1}</span>
+                    <span>{f.name}</span>
+                  </div>
+                );
+              })}
+            </div>
+            <div className="stepper-hint">
+              {captureCountdown !== null
+                ? `Capturing in ${captureCountdown}...`
+                : 'Pinch both: Resize & Tilt · Open hand 2s: Next'}
+            </div>
+          </div>
         )}
 
         {/* 3-2-1 Auto Capture Countdown */}

@@ -5,9 +5,12 @@ import CameraStage from './components/CameraStage';
 import FilterDock from './components/FilterDock';
 import HandCursorsOverlay from './components/HandCursorsOverlay';
 import ShareModal from './components/ShareModal';
-import { FILTERS, FILTER_MAP } from './constants/filters';
+import { FILTERS } from './constants/filters';
 import { useWebcam } from './hooks/useWebcam';
 import { useHandTracking } from './hooks/useHandTracking';
+import { stampPhotoWatermark } from './utils/filterProcessor';
+import { findPinchTargetAt } from './utils/hitTest';
+import { playCountdownTick, playFilterLockSound, playShutterSound } from './utils/soundFx';
 
 let layerCounter = 1;
 
@@ -41,11 +44,25 @@ export default function App() {
   const [flashActive, setFlashActive] = useState(false);
   const [capturedPhotoUrl, setCapturedPhotoUrl] = useState(null);
   const [captureCountdown, setCaptureCountdown] = useState(null);
+  const [lastClickedTargetId, setLastClickedTargetId] = useState(null);
 
   const canvasRef = useRef(null);
   const currentFilterIndexRef = useRef(0);
   currentFilterIndexRef.current = currentFilterIndex;
   const { videoRef, status: cameraStatus, errorMessage, retryCamera } = useWebcam(started);
+
+  const viewportToCanvasCoords = useCallback((vx, vy) => {
+    const canvasEl = canvasRef.current;
+    if (!canvasEl) return { cx: vx, cy: vy };
+    const rect = canvasEl.getBoundingClientRect();
+    if (rect.width <= 0 || rect.height <= 0) return { cx: vx, cy: vy };
+    const px = vx * window.innerWidth;
+    const py = vy * window.innerHeight;
+    return {
+      cx: clamp((px - rect.left) / rect.width, 0.05, 0.95),
+      cy: clamp((py - rect.top) / rect.height, 0.05, 0.95),
+    };
+  }, []);
 
   const startSession = useCallback(() => {
     const firstLayer = createLayerForFilter(FILTERS[0].id, 0);
@@ -134,6 +151,12 @@ export default function App() {
     const canvas = canvasRef.current;
     if (!canvas || cameraStatus !== 'connected') return;
 
+    const ctx = canvas.getContext('2d');
+    if (ctx) {
+      stampPhotoWatermark(ctx, canvas.width, canvas.height);
+    }
+
+    playShutterSound();
     const dataUrl = canvas.toDataURL('image/png');
     setFlashActive(true);
     setTimeout(() => setFlashActive(false), 240);
@@ -151,6 +174,7 @@ export default function App() {
   const advanceToNextFilter = useCallback(() => {
     if (capturedPhotoUrl || captureCountdown !== null) return;
 
+    playFilterLockSound();
     const nextIdx = currentFilterIndexRef.current + 1;
     if (nextIdx < FILTERS.length) {
       const nextLayer = createLayerForFilter(FILTERS[nextIdx].id, nextIdx);
@@ -171,6 +195,7 @@ export default function App() {
       handleCapturePhoto();
       return;
     }
+    playCountdownTick();
     const timer = setTimeout(() => {
       setCaptureCountdown((c) => (c !== null ? c - 1 : null));
     }, 1000);
@@ -179,19 +204,47 @@ export default function App() {
 
   const onGestureEvents = useCallback(
     (events) => {
-      if (capturedPhotoUrl) return;
+      if (capturedPhotoUrl) {
+        for (const evt of events) {
+          if (evt.type === 'pinch_click') {
+            const hit = findPinchTargetAt(evt.x, evt.y);
+            if (hit?.id) {
+              setLastClickedTargetId(hit.id);
+              setTimeout(() => setLastClickedTargetId(null), 320);
+              if (hit.id === 'share:save') {
+                handleSaveCapturedPhoto();
+              } else if (hit.id === 'share:native') {
+                document.querySelector('[data-pinch-target="share:native"]')?.click();
+              } else if (hit.id === 'share:retake') {
+                handleResetAll();
+              }
+            }
+          }
+        }
+        return;
+      }
 
       for (const evt of events) {
         if (evt.type === 'two_hand_transform') {
-          transformSelectedLayer(evt.dSpan, evt.tiltDeg, evt.centerX, evt.centerY);
+          const { cx, cy } = viewportToCanvasCoords(evt.centerX, evt.centerY);
+          transformSelectedLayer(evt.dSpan, evt.tiltDeg, cx, cy);
         } else if (evt.type === 'single_hand_move') {
-          moveSelectedLayer(evt.centerX, evt.centerY);
+          const { cx, cy } = viewportToCanvasCoords(evt.centerX, evt.centerY);
+          moveSelectedLayer(cx, cy);
         } else if (evt.type === 'open_hold_confirm') {
           advanceToNextFilter();
         }
       }
     },
-    [capturedPhotoUrl, transformSelectedLayer, moveSelectedLayer, advanceToNextFilter]
+    [
+      capturedPhotoUrl,
+      handleSaveCapturedPhoto,
+      handleResetAll,
+      viewportToCanvasCoords,
+      transformSelectedLayer,
+      moveSelectedLayer,
+      advanceToNextFilter,
+    ]
   );
 
   const { modelStatus, hands } = useHandTracking({
@@ -213,15 +266,17 @@ export default function App() {
     hands?.right?.mode === 'open' ? hands.right.openHoldProgress || 0 : 0
   );
 
-  const currentFilter = FILTERS[currentFilterIndex] || FILTERS[0];
-  let guideMessage = '';
-  if (captureCountdown !== null) {
-    guideMessage = `All 4 filters locked! Taking photo in ${captureCountdown}...`;
-  } else {
-    const nextFilter = FILTERS[currentFilterIndex + 1];
-    guideMessage = nextFilter
-      ? `Filter ${currentFilterIndex + 1}/4 (${currentFilter.name}) · Pinch both hands to resize & tilt · Open hand 2s → ${nextFilter.name}`
-      : `Filter 4/4 (${currentFilter.name}) · Pinch both hands to resize & tilt · Open hand 2s → Take Photo`;
+  const modalHoveredTargetIds = [];
+  if (capturedPhotoUrl) {
+    for (const slot of ['left', 'right']) {
+      const h = hands?.[slot];
+      if (h?.visible) {
+        const hit = findPinchTargetAt(h.x, h.y);
+        if (hit?.id && !modalHoveredTargetIds.includes(hit.id)) {
+          modalHoveredTargetIds.push(hit.id);
+        }
+      }
+    }
   }
 
   if (!started) {
@@ -241,9 +296,9 @@ export default function App() {
           onRetryCamera={retryCamera}
           layers={layers}
           selectedLayerId={selectedLayerId}
+          currentFilterIndex={currentFilterIndex}
           isResizing={twoHandPinching}
           flashActive={flashActive}
-          guideMessage={guideMessage}
           captureCountdown={captureCountdown}
         />
 
@@ -256,8 +311,8 @@ export default function App() {
 
       <ShareModal
         imageUrl={capturedPhotoUrl}
-        hoveredTargetIds={[]}
-        lastClickedTargetId={null}
+        hoveredTargetIds={modalHoveredTargetIds}
+        lastClickedTargetId={lastClickedTargetId}
         onSave={handleSaveCapturedPhoto}
         onRetake={handleResetAll}
       />

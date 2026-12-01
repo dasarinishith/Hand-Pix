@@ -1,5 +1,6 @@
 const PINCH_ENTER_RATIO = 0.40;
 const PINCH_EXIT_RATIO = 0.54;
+const PINCH_CLICK_HOLD_MS = 650; // For modal button clicks (Save / Share / New Session)
 const OPEN_HAND_HOLD_MS = 2000; // 2.0 seconds open-hand hold to lock & advance to next filter
 const NEW_FILTER_COOLDOWN_MS = 2500; // Minimum 2.5s before next open-hand hold can start
 const OPEN_HAND_MIN_PINCH_RATIO = 0.55;
@@ -44,6 +45,8 @@ function createInitialHandState(handKey) {
     y: 0.5,
     mode: 'idle', // 'idle' | 'pinch' | 'open'
     isPinching: false,
+    pinchStartAt: 0,
+    pinchClickedInCycle: false,
     openHoldStartAt: 0,
     openLastValidAt: 0,
     openHoldProgress: 0,
@@ -130,14 +133,30 @@ export class TwoHandGestureEngine {
       state.lastSeenAt = now;
       state.pinchRatio = pinchRatio;
 
-      // 1. Pinch detection (1-hand move / 2-hand resize & tilt)
+      // 1. Pinch detection (1-hand move / 2-hand resize & tilt / modal click)
       if (!state.isPinching && pinchRatio < PINCH_ENTER_RATIO) {
         state.isPinching = true;
+        state.pinchStartAt = now;
+        state.pinchClickedInCycle = false;
         state.openHoldStartAt = 0;
         state.openHoldProgress = 0;
         state.mode = 'pinch';
+      } else if (state.isPinching && pinchRatio <= PINCH_EXIT_RATIO) {
+        state.mode = 'pinch';
+        if (!state.pinchClickedInCycle && now - state.pinchStartAt >= PINCH_CLICK_HOLD_MS) {
+          state.pinchClickedInCycle = true;
+          events.push({
+            type: 'pinch_click',
+            hand: slot,
+            x: state.x,
+            y: state.y,
+            timestamp: now,
+          });
+        }
       } else if (state.isPinching && pinchRatio > PINCH_EXIT_RATIO) {
         state.isPinching = false;
+        state.pinchStartAt = 0;
+        state.pinchClickedInCycle = false;
         state.mode = 'idle';
       }
 

@@ -70,6 +70,26 @@ export default function HandCursorsOverlay({ hands }) {
 
   return (
     <div className="hand-cursors-layer" aria-hidden="true">
+      {twoHandPinching && (
+        <svg className="two-hand-beam-svg" width="100%" height="100%">
+          <defs>
+            <linearGradient id="handBeamGrad" x1="0%" y1="0%" x2="100%" y2="0%">
+              <stop offset="0%" stopColor="#38bdf8" />
+              <stop offset="100%" stopColor="#c084fc" />
+            </linearGradient>
+          </defs>
+          <line
+            x1={`${hands.left.x * 100}%`}
+            y1={`${hands.left.y * 100}%`}
+            x2={`${hands.right.x * 100}%`}
+            y2={`${hands.right.y * 100}%`}
+            stroke="url(#handBeamGrad)"
+            strokeWidth="2.5"
+            strokeDasharray="6 5"
+            strokeLinecap="round"
+          />
+        </svg>
+      )}
       <HandCursor hand={hands?.left} label="L" twoHandPinching={twoHandPinching} />
       <HandCursor hand={hands?.right} label="R" twoHandPinching={twoHandPinching} />
     </div>

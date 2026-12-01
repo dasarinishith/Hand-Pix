@@ -5,7 +5,7 @@ let scratchCtx = null;
 function getScratchContext(w, h) {
   if (!scratchCanvas) {
     scratchCanvas = document.createElement('canvas');
-    scratchCtx = scratchCanvas.getContext('2d', { willReadFrequently: true });
+    scratchCtx = scratchCanvas.getContext('2d');
   }
   if (scratchCanvas.width !== w || scratchCanvas.height !== h) {
     scratchCanvas.width = w;
@@ -14,167 +14,111 @@ function getScratchContext(w, h) {
   return scratchCtx;
 }
 
-function clampByte(v) {
-  return v < 0 ? 0 : v > 255 ? 255 : v;
-}
-
 /**
- * 1. NEON: Vibrant Cyberpunk Purple & Electric Blue glow
+ * 1. NEON: Crisp HD image with vibrant purple & electric blue cyber glow
+ * Keeps face sharp and recognizable while adding neon color grading.
  */
 function applyNeon(sCtx, w, h) {
   sCtx.save();
-  sCtx.globalCompositeOperation = 'source-over';
-  sCtx.filter = 'contrast(1.38) saturate(1.85) brightness(1.06)';
+  sCtx.filter = 'contrast(1.18) saturate(1.42) brightness(1.04)';
   sCtx.drawImage(sCtx.canvas, 0, 0);
   sCtx.filter = 'none';
 
   const grad = sCtx.createLinearGradient(0, 0, w, h);
-  grad.addColorStop(0, 'rgba(168, 85, 247, 0.58)');
-  grad.addColorStop(0.5, 'rgba(124, 58, 237, 0.45)');
-  grad.addColorStop(1, 'rgba(14, 165, 233, 0.58)');
+  grad.addColorStop(0, 'rgba(168, 85, 247, 0.36)');
+  grad.addColorStop(0.5, 'rgba(124, 58, 237, 0.24)');
+  grad.addColorStop(1, 'rgba(14, 165, 233, 0.36)');
 
-  sCtx.globalCompositeOperation = 'hard-light';
+  sCtx.globalCompositeOperation = 'soft-light';
   sCtx.fillStyle = grad;
   sCtx.fillRect(0, 0, w, h);
 
+  // Subtle neon edge glow leaving center face crystal clear
   sCtx.globalCompositeOperation = 'screen';
-  const rim = sCtx.createRadialGradient(w * 0.5, h * 0.5, w * 0.15, w * 0.5, h * 0.5, w * 0.72);
-  rim.addColorStop(0, 'rgba(56, 189, 248, 0.08)');
-  rim.addColorStop(1, 'rgba(192, 132, 252, 0.32)');
+  const rim = sCtx.createRadialGradient(w * 0.5, h * 0.5, w * 0.22, w * 0.5, h * 0.5, w * 0.72);
+  rim.addColorStop(0, 'rgba(56, 189, 248, 0)');
+  rim.addColorStop(1, 'rgba(192, 132, 252, 0.28)');
   sCtx.fillStyle = rim;
   sCtx.fillRect(0, 0, w, h);
   sCtx.restore();
 }
 
 /**
- * 2. THERMAL: Infrared heat-vision spectrum (deep indigo -> magenta -> fiery orange -> bright yellow)
+ * 2. GOLDEN: Flattering Golden-Hour sunset portrait glow
+ * Enhances natural skin tones with warm amber-peach sunlight.
  */
-function applyThermal(sCtx, w, h) {
-  const imgData = sCtx.getImageData(0, 0, w, h);
-  const data = imgData.data;
-
-  for (let i = 0; i < data.length; i += 4) {
-    const lum = (0.299 * data[i] + 0.587 * data[i + 1] + 0.114 * data[i + 2]) / 255;
-    // Boost contrast slightly for richer heat separation
-    const t = Math.max(0, Math.min(1, (lum - 0.12) / 0.78));
-
-    let r, g, b;
-    if (t < 0.25) {
-      // Deep blue -> violet
-      const k = t / 0.25;
-      r = 16 + k * 95;
-      g = 12 + k * 10;
-      b = 90 + k * 110;
-    } else if (t < 0.55) {
-      // Violet -> crimson/magenta
-      const k = (t - 0.25) / 0.3;
-      r = 111 + k * 125;
-      g = 22 + k * 24;
-      b = 200 - k * 110;
-    } else if (t < 0.82) {
-      // Crimson -> bright orange
-      const k = (t - 0.55) / 0.27;
-      r = 236 + k * 19;
-      g = 46 + k * 145;
-      b = 90 - k * 75;
-    } else {
-      // Orange -> hot yellow-white
-      const k = (t - 0.82) / 0.18;
-      r = 255;
-      g = 191 + k * 64;
-      b = 15 + k * 185;
-    }
-
-    data[i] = clampByte(r);
-    data[i + 1] = clampByte(g);
-    data[i + 2] = clampByte(b);
-  }
-
-  sCtx.putImageData(imgData, 0, 0);
-}
-
-/**
- * 3. GLITCH: Cyberpunk RGB Chromatic Aberration + animated horizontal glitch slices
- */
-function applyGlitch(sCtx, w, h) {
+function applyGolden(sCtx, w, h) {
   sCtx.save();
-  sCtx.filter = 'contrast(1.32) saturate(1.45)';
-  sCtx.drawImage(sCtx.canvas, 0, 0);
-  sCtx.filter = 'none';
-  sCtx.restore();
-
-  const imgData = sCtx.getImageData(0, 0, w, h);
-  const data = imgData.data;
-  const copy = new Uint8ClampedArray(data);
-  const shift = Math.max(4, Math.round(w * 0.018));
-  const phase = Math.floor(performance.now() / 110);
-
-  for (let y = 0; y < h; y++) {
-    // Occasional horizontal glitch band displacement
-    const bandHash = ((y >> 3) + phase) % 19;
-    const bandOffset = bandHash === 0 ? shift * 2 : bandHash === 7 ? -shift : 0;
-
-    for (let x = 0; x < w; x++) {
-      const idx = (y * w + x) * 4;
-      const rx = Math.max(0, Math.min(w - 1, x - shift + bandOffset));
-      const bx = Math.max(0, Math.min(w - 1, x + shift + bandOffset));
-      const gx = Math.max(0, Math.min(w - 1, x + bandOffset));
-
-      data[idx] = copy[(y * w + rx) * 4];
-      data[idx + 1] = copy[(y * w + gx) * 4 + 1];
-      data[idx + 2] = copy[(y * w + bx) * 4 + 2];
-
-      // Subtle CRT scanline every 4px
-      if ((y & 3) === 0) {
-        data[idx] = clampByte(data[idx] * 0.82);
-        data[idx + 1] = clampByte(data[idx + 1] * 0.82);
-        data[idx + 2] = clampByte(data[idx + 2] * 0.88);
-      }
-    }
-  }
-
-  sCtx.putImageData(imgData, 0, 0);
-}
-
-/**
- * 4. HOLOGRAM: Sci-fi Electric Cyan Holographic Projection with scanlines & glow
- */
-function applyHologram(sCtx, w, h) {
-  sCtx.save();
-  sCtx.filter = 'grayscale(1) contrast(1.42) brightness(1.08)';
+  sCtx.filter = 'contrast(1.1) saturate(1.25) brightness(1.06)';
   sCtx.drawImage(sCtx.canvas, 0, 0);
   sCtx.filter = 'none';
 
-  // Electric cyan/teal hologram color tint
-  sCtx.globalCompositeOperation = 'hard-light';
-  const holoGrad = sCtx.createLinearGradient(0, 0, 0, h);
-  holoGrad.addColorStop(0, 'rgba(34, 211, 238, 0.72)');
-  holoGrad.addColorStop(0.5, 'rgba(6, 182, 212, 0.62)');
-  holoGrad.addColorStop(1, 'rgba(56, 189, 248, 0.72)');
-  sCtx.fillStyle = holoGrad;
+  const warm = sCtx.createLinearGradient(0, 0, w, h);
+  warm.addColorStop(0, 'rgba(251, 191, 36, 0.34)');
+  warm.addColorStop(0.6, 'rgba(249, 115, 22, 0.2)');
+  warm.addColorStop(1, 'rgba(244, 114, 182, 0.22)');
+  sCtx.globalCompositeOperation = 'soft-light';
+  sCtx.fillStyle = warm;
   sCtx.fillRect(0, 0, w, h);
 
-  // Bright holographic scanlines
+  // Soft corner sunlight bloom
   sCtx.globalCompositeOperation = 'screen';
-  sCtx.fillStyle = 'rgba(165, 243, 252, 0.16)';
-  for (let y = 0; y < h; y += 5) {
-    sCtx.fillRect(0, y, w, 1.5);
-  }
-
-  // Animated sweeping holo beam
-  const sweepY = ((performance.now() * 0.12) % (h + 80)) - 40;
-  const beam = sCtx.createLinearGradient(0, sweepY - 35, 0, sweepY + 35);
-  beam.addColorStop(0, 'rgba(103, 232, 249, 0)');
-  beam.addColorStop(0.5, 'rgba(165, 243, 252, 0.32)');
-  beam.addColorStop(1, 'rgba(103, 232, 249, 0)');
-  sCtx.fillStyle = beam;
-  sCtx.fillRect(0, Math.max(0, sweepY - 35), w, 70);
+  const sun = sCtx.createRadialGradient(w * 0.14, h * 0.14, 4, w * 0.14, h * 0.14, w * 0.6);
+  sun.addColorStop(0, 'rgba(253, 224, 71, 0.26)');
+  sun.addColorStop(1, 'rgba(251, 146, 60, 0)');
+  sCtx.fillStyle = sun;
+  sCtx.fillRect(0, 0, w, h);
   sCtx.restore();
 }
 
 /**
- * Renders the mirrored live video frame and applies all enabled filter layers
- * in stack order (bottom to top) to their respective regions.
+ * 3. NOIR: Razor-sharp Studio Black & White with gentle portrait vignette
+ */
+function applyNoir(sCtx, w, h) {
+  sCtx.save();
+  sCtx.filter = 'grayscale(1) contrast(1.28) brightness(1.04)';
+  sCtx.drawImage(sCtx.canvas, 0, 0);
+  sCtx.filter = 'none';
+
+  sCtx.globalCompositeOperation = 'multiply';
+  const vig = sCtx.createRadialGradient(w * 0.5, h * 0.5, w * 0.28, w * 0.5, h * 0.5, w * 0.78);
+  vig.addColorStop(0, 'rgba(255, 255, 255, 1)');
+  vig.addColorStop(1, 'rgba(130, 135, 148, 0.85)');
+  sCtx.fillStyle = vig;
+  sCtx.fillRect(0, 0, w, h);
+  sCtx.restore();
+}
+
+/**
+ * 4. PRISM: Crisp Cool Cinematic Teal & Lavender light-leak
+ */
+function applyPrism(sCtx, w, h) {
+  sCtx.save();
+  sCtx.filter = 'contrast(1.14) saturate(1.3) brightness(1.04)';
+  sCtx.drawImage(sCtx.canvas, 0, 0);
+  sCtx.filter = 'none';
+
+  const cine = sCtx.createLinearGradient(0, 0, w, h);
+  cine.addColorStop(0, 'rgba(34, 211, 238, 0.3)');
+  cine.addColorStop(0.5, 'rgba(99, 102, 241, 0.18)');
+  cine.addColorStop(1, 'rgba(192, 132, 252, 0.32)');
+  sCtx.globalCompositeOperation = 'soft-light';
+  sCtx.fillStyle = cine;
+  sCtx.fillRect(0, 0, w, h);
+
+  // Subtle pastel prism flare on outer corners
+  sCtx.globalCompositeOperation = 'screen';
+  const flare = sCtx.createRadialGradient(w * 0.86, h * 0.18, 4, w * 0.86, h * 0.18, w * 0.55);
+  flare.addColorStop(0, 'rgba(103, 232, 249, 0.22)');
+  flare.addColorStop(1, 'rgba(192, 132, 252, 0)');
+  sCtx.fillStyle = flare;
+  sCtx.fillRect(0, 0, w, h);
+  sCtx.restore();
+}
+
+/**
+ * Renders the mirrored live video frame at full native resolution
+ * and applies all enabled filter layers in stack order.
  */
 export function renderFilteredFrame(ctx, video, width, height, layers) {
   if (!video || video.readyState < 2) return;
@@ -188,7 +132,7 @@ export function renderFilteredFrame(ctx, video, width, height, layers) {
 
   if (!layers || layers.length === 0) return;
 
-  // 2. Apply each enabled layer in stack order
+  // 2. Apply each enabled layer at full native resolution (zero downscaling)
   for (const layer of layers) {
     if (!layer.enabled) continue;
 
@@ -214,45 +158,77 @@ export function renderFilteredFrame(ctx, video, width, height, layers) {
     const boundX = Math.max(0, Math.min(width - boundW, Math.round(cx - boundW / 2)));
     const boundY = Math.max(0, Math.min(height - boundH, Math.round(cy - boundH / 2)));
 
-    // Thermal & Glitch use fast pixel passes (cap at 520px for 60fps); Neon & Hologram run full-res GPU
-    const maxW = layer.filterId === 'thermal' || layer.filterId === 'glitch' ? 520 : boundW;
-    const scale = boundW > maxW ? maxW / boundW : 1;
-    const pw = Math.max(8, Math.round(boundW * scale));
-    const ph = Math.max(8, Math.round(boundH * scale));
-
-    const sCtx = getScratchContext(pw, ph);
-    sCtx.drawImage(ctx.canvas, boundX, boundY, boundW, boundH, 0, 0, pw, ph);
+    const sCtx = getScratchContext(boundW, boundH);
+    sCtx.drawImage(ctx.canvas, boundX, boundY, boundW, boundH, 0, 0, boundW, boundH);
 
     switch (layer.filterId) {
       case 'neon':
-        applyNeon(sCtx, pw, ph);
+        applyNeon(sCtx, boundW, boundH);
         break;
-      case 'thermal':
-        applyThermal(sCtx, pw, ph);
+      case 'golden':
+        applyGolden(sCtx, boundW, boundH);
         break;
-      case 'glitch':
-        applyGlitch(sCtx, pw, ph);
+      case 'noir':
+        applyNoir(sCtx, boundW, boundH);
         break;
-      case 'hologram':
-        applyHologram(sCtx, pw, ph);
+      case 'prism':
+        applyPrism(sCtx, boundW, boundH);
         break;
       default:
         break;
     }
 
+    ctx.save();
+    ctx.translate(cx, cy);
     if (tiltRad !== 0) {
-      ctx.save();
-      ctx.translate(cx, cy);
       ctx.rotate(tiltRad);
-      ctx.beginPath();
-      ctx.rect(-clampedW / 2, -clampedH / 2, clampedW, clampedH);
-      ctx.clip();
-      ctx.rotate(-tiltRad);
-      ctx.translate(-cx, -cy);
-      ctx.drawImage(scratchCanvas, 0, 0, pw, ph, boundX, boundY, boundW, boundH);
-      ctx.restore();
-    } else {
-      ctx.drawImage(scratchCanvas, 0, 0, pw, ph, boundX, boundY, boundW, boundH);
     }
+    ctx.beginPath();
+    if (ctx.roundRect) {
+      ctx.roundRect(-clampedW / 2, -clampedH / 2, clampedW, clampedH, layer.fullFrame ? 0 : 16);
+    } else {
+      ctx.rect(-clampedW / 2, -clampedH / 2, clampedW, clampedH);
+    }
+    ctx.clip();
+    if (tiltRad !== 0) {
+      ctx.rotate(-tiltRad);
+    }
+    ctx.translate(-cx, -cy);
+    ctx.drawImage(scratchCanvas, 0, 0, boundW, boundH, boundX, boundY, boundW, boundH);
+    ctx.restore();
   }
+}
+
+/**
+ * Stamps a clean, subtle HANDPIX exhibition badge onto the captured photo canvas.
+ */
+export function stampPhotoWatermark(ctx, width, height) {
+  const pad = Math.round(width * 0.022);
+  const badgeW = 196;
+  const badgeH = 34;
+  const x = width - badgeW - pad;
+  const y = height - badgeH - pad;
+
+  ctx.save();
+  ctx.fillStyle = 'rgba(7, 7, 13, 0.72)';
+  ctx.strokeStyle = 'rgba(192, 132, 252, 0.55)';
+  ctx.lineWidth = 1.5;
+  ctx.beginPath();
+  if (ctx.roundRect) {
+    ctx.roundRect(x, y, badgeW, badgeH, 10);
+  } else {
+    ctx.rect(x, y, badgeW, badgeH);
+  }
+  ctx.fill();
+  ctx.stroke();
+
+  ctx.fillStyle = '#f8fafc';
+  ctx.font = '700 13px "Space Grotesk", Inter, sans-serif';
+  ctx.textBaseline = 'middle';
+  ctx.fillText('HANDPIX', x + 14, y + badgeH / 2);
+
+  ctx.fillStyle = '#c084fc';
+  ctx.font = '600 11px Inter, sans-serif';
+  ctx.fillText('• GESTURE STUDIO', x + 80, y + badgeH / 2);
+  ctx.restore();
 }

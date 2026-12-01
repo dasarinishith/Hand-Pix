@@ -378,7 +378,9 @@ button:disabled {
 
 .canvas-wrapper {
   position: relative;
-  width: 100%;
+  aspect-ratio: 16 / 9;
+  max-width: 100%;
+  max-height: 100%;
   height: 100%;
   border-radius: 22px;
   overflow: hidden;
@@ -393,7 +395,7 @@ button:disabled {
 .live-canvas {
   width: 100%;
   height: 100%;
-  object-fit: cover;
+  object-fit: fill;
   display: block;
 }
 
@@ -1287,4 +1289,146 @@ button:disabled {
   border-radius: 6px;
   background: rgba(34, 197, 94, 0.88);
   color: #052e16;
+}
+
+/* ================= PROFESSIONAL POLISH & HUD STEPPER ================= */
+
+.welcome-grid-bg {
+  position: absolute;
+  inset: 0;
+  background-image: linear-gradient(rgba(168, 85, 247, 0.06) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(168, 85, 247, 0.06) 1px, transparent 1px);
+  background-size: 44px 44px;
+  mask-image: radial-gradient(circle at center, black 35%, transparent 80%);
+  pointer-events: none;
+}
+
+.gesture-svg-badge {
+  width: 44px;
+  height: 44px;
+  border-radius: 12px;
+  display: grid;
+  place-items: center;
+  margin-bottom: 12px;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+}
+
+.badge-purple {
+  background: rgba(168, 85, 247, 0.16);
+  color: #d8b4fe;
+  border-color: rgba(168, 85, 247, 0.35);
+}
+
+.badge-cyan {
+  background: rgba(56, 189, 248, 0.14);
+  color: #7dd3fc;
+  border-color: rgba(56, 189, 248, 0.35);
+}
+
+.badge-pink {
+  background: rgba(236, 72, 153, 0.14);
+  color: #f9a8d4;
+  border-color: rgba(236, 72, 153, 0.35);
+}
+
+.kiosk-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 11px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 600;
+  background: rgba(255, 255, 255, 0.05);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  color: var(--text-secondary);
+  transition: all 0.15s ease;
+}
+
+.kiosk-btn:hover {
+  color: var(--text-primary);
+  border-color: var(--purple-main);
+  background: rgba(168, 85, 247, 0.18);
+}
+
+/* Filter-matched window frame glow */
+.filter-window-frame {
+  border-radius: 16px;
+  border-color: var(--window-accent, #c084fc);
+  box-shadow: 0 0 26px color-mix(in srgb, var(--window-accent, #a855f7) 35%, transparent),
+    inset 0 0 18px color-mix(in srgb, var(--window-accent, #a855f7) 16%, transparent);
+}
+
+.filter-window-frame .corner {
+  border-color: var(--window-accent, #e9d5ff);
+}
+
+/* Compact 4-Step Visual Stepper */
+.stage-hud-stepper {
+  position: absolute;
+  top: 12px;
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  pointer-events: none;
+  z-index: 4;
+}
+
+.stepper-pills {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 8px;
+  border-radius: 999px;
+  background: rgba(7, 7, 13, 0.78);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  backdrop-filter: blur(12px);
+}
+
+.step-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--text-secondary);
+  transition: all 0.2s ease;
+}
+
+.step-pill.current {
+  background: color-mix(in srgb, var(--step-accent) 26%, rgba(16, 16, 28, 0.9));
+  color: #ffffff;
+  border: 1px solid var(--step-accent);
+  box-shadow: 0 0 14px color-mix(in srgb, var(--step-accent) 40%, transparent);
+}
+
+.step-pill.done {
+  color: #86efac;
+  background: rgba(34, 197, 94, 0.14);
+}
+
+.step-num {
+  font-size: 10px;
+  font-weight: 700;
+}
+
+.stepper-hint {
+  font-size: 11px;
+  font-weight: 500;
+  color: rgba(241, 245, 249, 0.85);
+  padding: 3px 12px;
+  border-radius: 999px;
+  background: rgba(7, 7, 13, 0.65);
+  backdrop-filter: blur(6px);
+}
+
+.two-hand-beam-svg {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
 }

@@ -90,6 +90,9 @@ export function useHandTracking({ videoRef, enabled, cameraStatus, onGestureEven
     let rafId = 0;
     let lastVideoTime = -1;
     let lastTimestampMs = 0;
+    let lastUiSyncMs = 0;
+    let prevLeftKey = '';
+    let prevRightKey = '';
     engineRef.current.reset();
 
     const tick = () => {
@@ -104,7 +107,17 @@ export function useHandTracking({ videoRef, enabled, cameraStatus, onGestureEven
           try {
             const results = landmarker.detectForVideo(video, now);
             const { hands: nextHands, events } = engineRef.current.update(results, now);
-            setHands(nextHands);
+
+            const leftKey = `${nextHands.left.visible}-${nextHands.left.mode}-${nextHands.left.isPinching}`;
+            const rightKey = `${nextHands.right.visible}-${nextHands.right.mode}-${nextHands.right.isPinching}`;
+            const stateChanged = leftKey !== prevLeftKey || rightKey !== prevRightKey;
+
+            if (stateChanged || now - lastUiSyncMs >= 50) {
+              prevLeftKey = leftKey;
+              prevRightKey = rightKey;
+              lastUiSyncMs = now;
+              setHands(nextHands);
+            }
 
             if (events.length > 0 && onGestureEventsRef.current) {
               onGestureEventsRef.current(events, nextHands);
